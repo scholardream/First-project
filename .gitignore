@@ -1,0 +1,22 @@
+# Build outputs
+*.exe
+*.obj
+*.o
+*.dll
+*.lib
+*.pdb
+*.ilk
+build/
+cmake-build-*/
+
+# SFML (downloaded locally)
+SFML-*/
+sfml*.zip
+
+# IDE
+.vscode/
+.idea/
+
+# Temp files
+_stockfish_in.txt
+_stockfish_out.txt
