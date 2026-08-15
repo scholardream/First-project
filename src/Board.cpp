@@ -1,5 +1,6 @@
 #include "Board.hpp"
 #include <cctype>
+#include <cstdlib>
 #include <sstream>
 
 namespace Chess {
@@ -270,6 +271,75 @@ bool Board::canCastleQueenside(Color c) const {
 void Board::revokeCastlingRights(Color c) {
     if (c == Color::White) { whiteKingside_ = false; whiteQueenside_ = false; }
     else { blackKingside_ = false; blackQueenside_ = false; }
+}
+
+void Board::revokeKingside(Color c) {
+    if (c == Color::White) whiteKingside_ = false;
+    else blackKingside_ = false;
+}
+
+void Board::revokeQueenside(Color c) {
+    if (c == Color::White) whiteQueenside_ = false;
+    else blackQueenside_ = false;
+}
+
+void applyMove(Board& board, const Move& move, Color side) {
+    Piece moving = board.pieceAt(move.from);
+    Piece captured = board.pieceAt(move.to);
+    board.makeMove(move);
+
+    // Promotion.
+    if (move.promotion != PieceType::None) {
+        board.setPiece(move.to, Piece{move.promotion, side});
+    }
+
+    // En passant capture.
+    if (moving.type == PieceType::Pawn && move.to == board.enPassantTarget()) {
+        int epRow = (side == Color::White) ? move.to.row + 1 : move.to.row - 1;
+        board.setPiece(Square{epRow, move.to.col}, Piece{});
+    }
+
+    // Castling rook move.
+    if (moving.type == PieceType::King) {
+        int row = (side == Color::White) ? 7 : 0;
+        if (move.from.row == row && move.from.col == 4) {
+            if (move.to.col == 6) {
+                board.makeMove(Move{Square{row, 7}, Square{row, 5}});
+            } else if (move.to.col == 2) {
+                board.makeMove(Move{Square{row, 0}, Square{row, 3}});
+            }
+        }
+    }
+
+    // Castling rights.
+    if (moving.type == PieceType::King) {
+        board.revokeCastlingRights(side);
+    } else {
+        if (moving.type == PieceType::Rook) {
+            int homeRow = (side == Color::White) ? 7 : 0;
+            if (move.from.row == homeRow) {
+                if (move.from.col == 0) board.revokeQueenside(side);
+                else if (move.from.col == 7) board.revokeKingside(side);
+            }
+        }
+        if (captured.type == PieceType::Rook) {
+            int homeRow = (captured.color == Color::White) ? 7 : 0;
+            if (move.to.row == homeRow) {
+                if (move.to.col == 0) board.revokeQueenside(captured.color);
+                else if (move.to.col == 7) board.revokeKingside(captured.color);
+            }
+        }
+    }
+
+    // En passant target.
+    if (moving.type == PieceType::Pawn && std::abs(move.to.row - move.from.row) == 2) {
+        int epRow = (move.from.row + move.to.row) / 2;
+        board.setEnPassantTarget(Square{epRow, move.from.col});
+    } else {
+        board.setEnPassantTarget(Square{-1, -1});
+    }
+
+    board.flipSide();
 }
 
 } // namespace Chess

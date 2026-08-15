@@ -129,20 +129,33 @@ void BoardRenderer::drawPiece(sf::RenderTarget& target, Piece piece, Square sq) 
         return;
     }
 
-    // Unicode chess symbols
-    static const wchar_t whiteChars[] = {0, L'\x2654', L'\x2655', L'\x2656', L'\x2657', L'\x2658', L'\x2659'};
-    static const wchar_t blackChars[] = {0, L'\x265A', L'\x265B', L'\x265C', L'\x265D', L'\x265E', L'\x265F'};
+    // Unicode chess symbols, indexed by PieceType (Pawn=1 .. King=6).
+    // We always draw the FILLED ("black") glyphs so every piece renders as a
+    // solid silhouette; white vs black is conveyed purely by fill + outline.
+    // Order: Pawn, Knight, Bishop, Rook, Queen, King.
+    static const wchar_t pieceGlyphs[] = {0, L'\x265F', L'\x265E', L'\x265D', L'\x265C', L'\x265B', L'\x265A'};
 
     int idx = static_cast<int>(piece.type);
     if (idx < 1 || idx > 6) return;
 
-    wchar_t ch = (piece.color == Color::White) ? whiteChars[idx] : blackChars[idx];
+    wchar_t ch = pieceGlyphs[idx];
+    bool isWhite = (piece.color == Color::White);
 
     sf::Text text;
     text.setFont(font_);
     text.setString(std::wstring(1, ch));
     text.setCharacterSize(static_cast<unsigned>(squareSize_ * 0.75f));
-    text.setFillColor(piece.color == Color::White ? sf::Color::White : sf::Color(0x11, 0x11, 0x11));
+    if (isWhite) {
+        // White pieces: white fill with a dark outline so they read clearly on light squares.
+        text.setFillColor(sf::Color(0xFF, 0xFF, 0xFF));
+        text.setOutlineColor(sf::Color(0x40, 0x40, 0x40));
+        text.setOutlineThickness(squareSize_ * 0.035f);
+    } else {
+        // Black pieces: near-black fill with a subtle light outline for contrast on dark squares.
+        text.setFillColor(sf::Color(0x1A, 0x1A, 0x1A));
+        text.setOutlineColor(sf::Color(0x8C, 0x8C, 0x8C));
+        text.setOutlineThickness(squareSize_ * 0.02f);
+    }
 
     // Center the text in the square
     sf::FloatRect bounds = text.getLocalBounds();

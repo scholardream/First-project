@@ -175,9 +175,11 @@ void MoveValidator::addCastlingMoves(std::vector<Move>& moves, const Board& boar
     if (from.row != row || from.col != 4) return;
     if (board.isInCheck(side)) return;
 
-    // Kingside
+    // Kingside: squares between king and rook must be empty and the rook must still be present.
     if (board.canCastleKingside(side)) {
-        if (board.pieceAt(row, 5).isEmpty() && board.pieceAt(row, 6).isEmpty()) {
+        Piece rook = board.pieceAt(row, 7);
+        if (rook.type == PieceType::Rook && rook.color == side &&
+            board.pieceAt(row, 5).isEmpty() && board.pieceAt(row, 6).isEmpty()) {
             // Check if squares are attacked
             Board test = board;
             test.makeMove(Move{from, Square{row, 5}});
@@ -189,9 +191,11 @@ void MoveValidator::addCastlingMoves(std::vector<Move>& moves, const Board& boar
             }
         }
     }
-    // Queenside
+    // Queenside: squares between king and rook must be empty and the rook must still be present.
     if (board.canCastleQueenside(side)) {
-        if (board.pieceAt(row, 1).isEmpty() && board.pieceAt(row, 2).isEmpty() && board.pieceAt(row, 3).isEmpty()) {
+        Piece rook = board.pieceAt(row, 0);
+        if (rook.type == PieceType::Rook && rook.color == side &&
+            board.pieceAt(row, 1).isEmpty() && board.pieceAt(row, 2).isEmpty() && board.pieceAt(row, 3).isEmpty()) {
             Board test = board;
             test.makeMove(Move{from, Square{row, 3}});
             if (!test.isInCheck(side)) {

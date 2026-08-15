@@ -2,7 +2,7 @@
 
 #include "Board.hpp"
 #include "BoardRenderer.hpp"
-#include "UCIEngine.hpp"
+#include "Engine.hpp"
 #include "MoveValidator.hpp"
 #include <SFML/Graphics.hpp>
 #include <memory>
@@ -17,6 +17,16 @@ enum class GameState {
     Draw
 };
 
+enum class GameMode {
+    HumanVsEngine,   // human plays White, engine plays Black
+    SelfPlay         // engine plays both sides (watch mode)
+};
+
+enum class AppState {
+    Menu,
+    Playing
+};
+
 class Game {
 public:
     Game();
@@ -25,6 +35,10 @@ public:
     void run();
 
 private:
+    void processMenuEvents();
+    void renderMenu();
+    void startGame(GameMode mode);
+
     void processEvents();
     void update();
     void render();
@@ -39,9 +53,11 @@ private:
     int windowWidth_ = 720;
     int windowHeight_ = 720;
 
-    // Game state
+    // App / game state
+    AppState appState_ = AppState::Menu;
+    GameMode mode_ = GameMode::HumanVsEngine;
     Board board_;
-    Color playerSide_ = Color::White;   // Human plays white
+    Color playerSide_ = Color::White;   // Human plays White (mode 1 only)
     Color currentSide_ = Color::White;
     GameState state_ = GameState::Playing;
 
@@ -51,12 +67,20 @@ private:
     std::vector<Move> legalMoves_;
     bool engineThinking_ = false;
 
+    // Menu
+    int menuSelection_ = 0;
+
     // Rendering
     BoardRenderer renderer_;
 
     // AI
-    std::unique_ptr<UCIEngine> engine_;
-    int engineDepth_ = 8;   // Stockfish search depth
+    std::unique_ptr<Engine> humanModeEngine_;  // Stockfish (or random fallback)
+    std::unique_ptr<Engine> selfPlayEngine_;   // MCTS (neural net or heuristic)
+    Engine* engine_ = nullptr;                 // active engine for the current game
+    int engineDepth_ = 8;        // search depth for the UCI engine
+    int mctsIterations_ = 200;   // MCTS iterations per move in self-play
+    float selfPlayDelay_ = 0.6f; // pause between engine moves in self-play
+    float selfPlayTimer_ = 0.f;
 
     // UI overlay
     sf::Font font_;

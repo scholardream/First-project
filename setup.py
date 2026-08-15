@@ -92,7 +92,7 @@ if exist "%VSDIR%\VC\Auxiliary\Build\vcvars64.bat" (
     exit /b 1
 )
 
-set "SOURCES=src\main.cpp src\Board.cpp src\MoveValidator.cpp src\UCIEngine.cpp src\BoardRenderer.cpp src\Game.cpp"
+set "SOURCES=src\main.cpp src\Board.cpp src\MoveValidator.cpp src\UCIEngine.cpp src\BoardRenderer.cpp src\Game.cpp src\NeuralNet.cpp src\MCTSEngine.cpp src\TorchEvaluator.cpp"
 set "OUT=chess.exe"
 set "INC=/I%SFMLDIR%\include /Isrc"
 set "LIB=/LIBPATH:%SFMLDIR%\lib sfml-graphics.lib sfml-window.lib sfml-system.lib"

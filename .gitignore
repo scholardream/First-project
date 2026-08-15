@@ -13,6 +13,9 @@ cmake-build-*/
 SFML-*/
 sfml*.zip
 
+# Stockfish (downloaded locally)
+stockfish/
+
 # IDE
 .vscode/
 .idea/
@@ -20,3 +23,11 @@ sfml*.zip
 # Temp files
 _stockfish_in.txt
 _stockfish_out.txt
+
+# Python
+__pycache__/
+*.pyc
+.python-deps/
+*.pgn
+training/chessnet.pt
+training/chessnet_scripted.pt

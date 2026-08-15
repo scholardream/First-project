@@ -8,6 +8,15 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # Find SFML
 find_package(SFML 2.5 COMPONENTS graphics window system REQUIRED)
 
+# Optional libtorch for the MCTS neural evaluator (train/inference split).
+# Enable with:  cmake -B build -DUSE_LIBTORCH=ON -DCMAKE_PREFIX_PATH=<libtorch>
+option(USE_LIBTORCH "Build with libtorch for the MCTS neural evaluator" OFF)
+if(USE_LIBTORCH)
+    find_package(Torch REQUIRED)
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${TORCH_CXX_FLAGS}")
+    add_definitions(-DCHESS_WITH_LIBTORCH)
+endif()
+
 # Collect sources
 file(GLOB_RECURSE SOURCES "src/*.cpp")
 file(GLOB_RECURSE HEADERS "src/*.hpp")
@@ -19,6 +28,10 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     sfml-window
     sfml-system
 )
+
+if(USE_LIBTORCH)
+    target_link_libraries(${PROJECT_NAME} PRIVATE ${TORCH_LIBRARIES})
+endif()
 
 # Platform-specific settings
 if(WIN32)

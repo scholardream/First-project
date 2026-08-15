@@ -71,6 +71,8 @@ public:
     bool canCastleKingside(Color c) const;
     bool canCastleQueenside(Color c) const;
     void revokeCastlingRights(Color c);
+    void revokeKingside(Color c);
+    void revokeQueenside(Color c);
 
     // En passant target
     Square enPassantTarget() const { return epTarget_; }
@@ -91,5 +93,10 @@ private:
     int halfmoveClock_ = 0;
     int fullmoveNumber_ = 1;
 };
+
+// Apply a fully-legal move with all side effects: castling rook move, en
+// passant capture, promotion, castling-rights updates and en passant target,
+// then flip the side to move. `side` must equal board.sideToMove().
+void applyMove(Board& board, const Move& move, Color side);
 
 } // namespace Chess
