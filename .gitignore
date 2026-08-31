@@ -28,6 +28,7 @@ _stockfish_out.txt
 __pycache__/
 *.pyc
 .python-deps/
+.venv/
 *.pgn
 training/chessnet.pt
 training/chessnet_scripted.pt

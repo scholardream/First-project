@@ -25,7 +25,7 @@ def main() -> None:
     p.add_argument("--blocks", type=int, default=6, help="override network depth (if checkpoint lacks metadata)")
     args = p.parse_args()
 
-    ckpt = torch.load(args.checkpoint, map_location="cpu")
+    ckpt = torch.load(args.checkpoint, map_location="cpu", weights_only=False)
     if isinstance(ckpt, dict) and "state_dict" in ckpt:
         state_dict = ckpt["state_dict"]
         channels = ckpt.get("channels", args.channels)
