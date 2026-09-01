@@ -16,6 +16,9 @@ sfml*.zip
 # Stockfish (downloaded locally)
 stockfish/
 
+# libtorch (downloaded locally)
+libtorch/
+
 # IDE
 .vscode/
 .idea/

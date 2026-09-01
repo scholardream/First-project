@@ -7,10 +7,11 @@
 
 namespace Chess {
 
-TorchEvaluator::TorchEvaluator(const std::string& modelPath, bool useCuda) {
-    if (useCuda && torch::cuda::is_available()) {
-        device_ = torch::Device(torch::kCUDA);
-    }
+TorchEvaluator::TorchEvaluator(const std::string& modelPath, bool /*useCuda*/) {
+    // CPU inference only. The network is tiny (16M params, 8x8 input), so a CPU
+    // forward pass is a few ms — plenty fast for MCTS. For a CUDA libtorch
+    // build, re-add a torch::cuda::is_available() branch here.
+    device_ = torch::kCPU;
     module_ = torch::jit::load(modelPath);
     module_.to(device_);
     module_.eval();

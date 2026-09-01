@@ -33,13 +33,8 @@ if(USE_LIBTORCH)
     target_link_libraries(${PROJECT_NAME} PRIVATE ${TORCH_LIBRARIES})
 endif()
 
-# Platform-specific settings
-if(WIN32)
-    # On Windows, set subsystem to windows (not console) for release builds
-    set_target_properties(${PROJECT_NAME} PROPERTIES
-        WIN32_EXECUTABLE TRUE
-    )
-endif()
+# Console app (not a GUI subsystem) so std::cout/std::cerr are visible and the
+# `int main()` entry point links correctly. Keep the console for status output.
 
 # Set output directory
 set_target_properties(${PROJECT_NAME} PROPERTIES

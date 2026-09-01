@@ -18,8 +18,8 @@ enum class GameState {
 };
 
 enum class GameMode {
-    HumanVsEngine,   // human plays White, engine plays Black
-    SelfPlay         // engine plays both sides (watch mode)
+    HumanVsRandom,   // human plays White, random engine plays Black (crazyhouse)
+    HumanVsHuman     // hot-seat: human plays both sides
 };
 
 enum class AppState {
@@ -45,6 +45,7 @@ private:
 
     void trySelectSquare(Square sq);
     void tryMove(Square to);
+    void tryDrop(Square to);
     void makeEngineMove();
     void checkGameEnd();
 
@@ -55,15 +56,16 @@ private:
 
     // App / game state
     AppState appState_ = AppState::Menu;
-    GameMode mode_ = GameMode::HumanVsEngine;
+    GameMode mode_ = GameMode::HumanVsHuman;
     Board board_;
-    Color playerSide_ = Color::White;   // Human plays White (mode 1 only)
+    Color playerSide_ = Color::White;   // human side in HumanVsRandom
     Color currentSide_ = Color::White;
     GameState state_ = GameState::Playing;
 
     // Interaction
     Square selectedSquare_{-1, -1};
     Square hoverSquare_{-1, -1};
+    PieceType selectedDrop_ = PieceType::None;  // pocket piece selected for a drop
     std::vector<Move> legalMoves_;
     bool engineThinking_ = false;
 
@@ -74,12 +76,9 @@ private:
     BoardRenderer renderer_;
 
     // AI
-    std::unique_ptr<Engine> humanModeEngine_;  // Stockfish (or random fallback)
-    std::unique_ptr<Engine> selfPlayEngine_;   // MCTS (neural net or heuristic)
-    Engine* engine_ = nullptr;                 // active engine for the current game
-    int engineDepth_ = 8;        // search depth for the UCI engine
-    int mctsIterations_ = 200;   // MCTS iterations per move in self-play
-    float selfPlayDelay_ = 0.6f; // pause between engine moves in self-play
+    std::unique_ptr<Engine> randomEngine_;  // random legal-move engine (crazyhouse)
+    Engine* engine_ = nullptr;              // active engine for the current game
+    float selfPlayDelay_ = 0.6f;
     float selfPlayTimer_ = 0.f;
 
     // UI overlay

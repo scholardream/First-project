@@ -22,6 +22,12 @@ std::vector<Move> MoveValidator::generatePseudoLegalMoves(const Board& board, Co
             }
         }
     }
+
+    // Crazyhouse: pieces in hand can be dropped onto empty squares.
+    if (board.isCrazyhouse()) {
+        addDropMoves(moves, board, side);
+    }
+
     return moves;
 }
 
@@ -37,9 +43,20 @@ std::vector<Move> MoveValidator::generateLegalMoves(const Board& board, Color si
 }
 
 bool MoveValidator::isLegalMove(const Board& board, const Move& move, Color side) {
+    // Crazyhouse drop: place the piece and verify the king is not left in check.
+    if (move.isDrop()) {
+        Board test = board;
+        test.removeFromHand(side, move.dropped);
+        test.setPiece(move.to, Piece{move.dropped, side});
+        return !test.isInCheck(side);
+    }
+
     Piece moving = board.pieceAt(move.from);
     if (moving.isEmpty() || moving.color != side) return false;
     Piece captured = board.pieceAt(move.to);
+
+    // Kings are never captured: checkmate ends the game before that can happen.
+    if (captured.type == PieceType::King) return false;
 
     // Make a copy to test
     Board test = board;
@@ -203,6 +220,26 @@ void MoveValidator::addCastlingMoves(std::vector<Move>& moves, const Board& boar
                 if (!test.isInCheck(side)) {
                     moves.push_back(Move{from, Square{row, 2}});
                 }
+            }
+        }
+    }
+}
+
+void MoveValidator::addDropMoves(std::vector<Move>& moves, const Board& board, Color side) {
+    const PieceType types[5] = {PieceType::Pawn, PieceType::Knight, PieceType::Bishop,
+                                PieceType::Rook, PieceType::Queen};
+    for (PieceType t : types) {
+        if (board.piecesInHand(side, t) <= 0) continue;
+        for (int r = 0; r < 8; ++r) {
+            for (int c = 0; c < 8; ++c) {
+                if (!board.pieceAt(r, c).isEmpty()) continue;
+                // Pawns cannot be dropped on the first or last rank.
+                if (t == PieceType::Pawn && (r == 0 || r == 7)) continue;
+                Move m;
+                m.from = Square{-1, -1};
+                m.to = Square{r, c};
+                m.dropped = t;
+                moves.push_back(m);
             }
         }
     }

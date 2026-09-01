@@ -103,6 +103,10 @@ def main() -> None:
     optimizer = torch.optim.Adam(model.parameters(), lr=args.lr, weight_decay=1e-4)
     policy_loss = nn.CrossEntropyLoss()
 
+    # Mixed precision (fp16 on tensor cores) when training on CUDA.
+    use_amp = (device == "cuda")
+    scaler = torch.amp.GradScaler(device="cuda") if use_amp else None
+
     n = X.shape[0]
     n_val = max(1, n // 10)
     n_train = n - n_val
@@ -125,14 +129,20 @@ def main() -> None:
             yp = torch.from_numpy(Yp[batch]).to(device)
             yv = torch.from_numpy(Yv[batch]).to(device)
 
-            policy_logits, value = model(xb)
-            p_loss = policy_loss(policy_logits, yp)
-            v_loss = F.mse_loss(value, yv)
-            loss = p_loss + args.value_weight * v_loss
+            with torch.amp.autocast(device_type="cuda", dtype=torch.float16, enabled=use_amp):
+                policy_logits, value = model(xb)
+                p_loss = policy_loss(policy_logits, yp)
+                v_loss = F.mse_loss(value, yv)
+                loss = p_loss + args.value_weight * v_loss
 
             optimizer.zero_grad()
-            loss.backward()
-            optimizer.step()
+            if scaler is not None:
+                scaler.scale(loss).backward()
+                scaler.step(optimizer)
+                scaler.update()
+            else:
+                loss.backward()
+                optimizer.step()
 
             tot += loss.item()
             tot_p += p_loss.item()

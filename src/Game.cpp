@@ -1,12 +1,4 @@
 #include "Game.hpp"
-#include "MCTSEngine.hpp"
-#include "TorchEvaluator.hpp"
-#include "UCIEngine.hpp"
-#include <algorithm>
-#include <cctype>
-#include <cstdlib>
-#include <filesystem>
-#include <fstream>
 #include <iostream>
 
 namespace Chess {
@@ -17,53 +9,6 @@ void centerText(sf::Text& text, float x, float y) {
     sf::FloatRect b = text.getLocalBounds();
     text.setOrigin(b.left + b.width / 2.f, b.top + b.height / 2.f);
     text.setPosition(x, y);
-}
-
-// Locate the Stockfish executable. Tries, in order:
-//   1. any stockfish*.exe next to the game or in a ./stockfish/ subfolder
-//   2. "stockfish" on PATH
-std::string findStockfishPath() {
-    namespace fs = std::filesystem;
-
-    auto isStockfishExe = [](const fs::path& p) {
-        std::string name = p.filename().string();
-        std::string lower = name;
-        std::transform(lower.begin(), lower.end(), lower.begin(),
-                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        std::string ext = p.extension().string();
-        std::transform(ext.begin(), ext.end(), ext.begin(),
-                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        return ext == ".exe" && lower.rfind("stockfish", 0) == 0;
-    };
-
-    std::vector<fs::path> dirs{fs::current_path(), fs::current_path() / "stockfish"};
-    for (const auto& dir : dirs) {
-        std::error_code ec;
-        if (!fs::is_directory(dir, ec)) continue;
-        for (const auto& entry : fs::directory_iterator(dir, ec)) {
-            if (ec) break;
-            if (entry.is_regular_file(ec) && isStockfishExe(entry.path())) {
-                return entry.path().string();
-            }
-        }
-    }
-    return "stockfish";  // fall back to PATH lookup
-}
-
-std::shared_ptr<Evaluator> createEvaluator() {
-#ifdef CHESS_WITH_LIBTORCH
-    const char* modelPath = "chessnet_scripted.pt";
-    std::ifstream f(modelPath);
-    if (f.good()) {
-        try {
-            return std::make_shared<TorchEvaluator>(modelPath, true);
-        } catch (const std::exception& e) {
-            std::cerr << "Failed to load " << modelPath << ": " << e.what() << "\n";
-            std::cerr << "Falling back to heuristic evaluator.\n";
-        }
-    }
-#endif
-    return std::make_shared<HeuristicEvaluator>();
 }
 
 } // namespace
@@ -88,26 +33,16 @@ bool Game::init() {
     statusText_.setCharacterSize(24);
     statusText_.setFillColor(sf::Color::White);
 
-    int w = renderer_.boardSize() + 2 * renderer_.margin();
-    int h = renderer_.boardSize() + 2 * renderer_.margin();
-    window_.create(sf::VideoMode(static_cast<unsigned>(w), static_cast<unsigned>(h)),
-                   "Just a Chess Game",
-                   sf::Style::Close);
+    windowWidth_ = renderer_.boardSize() + 2 * renderer_.margin();
+    windowHeight_ = renderer_.windowHeight();
+    window_.create(sf::VideoMode(static_cast<unsigned>(windowWidth_),
+                                 static_cast<unsigned>(windowHeight_)),
+                   "Crazyhouse", sf::Style::Close);
     window_.setFramerateLimit(60);
 
-    std::string stockfishPath = findStockfishPath();
-    auto uci = std::make_unique<UCIEngine>(stockfishPath);
-    if (uci->isAvailable()) {
-        std::cerr << "Stockfish engine ready: " << stockfishPath << "\n";
-        humanModeEngine_ = std::move(uci);
-    } else {
-        std::cerr << "Stockfish not found. AI will use random moves.\n";
-        std::cerr << "Drop stockfish.exe into this folder or a 'stockfish' subfolder,\n";
-        std::cerr << "or put it on PATH.\n";
-        humanModeEngine_ = std::make_unique<RandomEngine>();
-    }
-
-    selfPlayEngine_ = std::make_unique<MCTSEngine>(createEvaluator(), mctsIterations_);
+    // Only engine available for crazyhouse is the random-legal-move engine
+    // (no crazyhouse neural net or Stockfish yet).
+    randomEngine_ = std::make_unique<RandomEngine>();
 
     return true;
 }
@@ -151,7 +86,7 @@ void Game::processMenuEvents() {
                     break;
                 case sf::Keyboard::Enter:
                 case sf::Keyboard::Space:
-                    startGame(menuSelection_ == 0 ? GameMode::HumanVsEngine : GameMode::SelfPlay);
+                    startGame(menuSelection_ == 0 ? GameMode::HumanVsRandom : GameMode::HumanVsHuman);
                     return;
                 default:
                     break;
@@ -167,11 +102,11 @@ void Game::processMenuEvents() {
         if (event.type == sf::Event::MouseButtonPressed && event.mouseButton.button == sf::Mouse::Left) {
             float y = event.mouseButton.y;
             if (y >= 292.f && y < 348.f) {
-                startGame(GameMode::HumanVsEngine);
+                startGame(GameMode::HumanVsRandom);
                 return;
             }
             if (y >= 362.f && y < 418.f) {
-                startGame(GameMode::SelfPlay);
+                startGame(GameMode::HumanVsHuman);
                 return;
             }
         }
@@ -181,7 +116,7 @@ void Game::processMenuEvents() {
 void Game::renderMenu() {
     window_.clear(renderer_.bgColor());
 
-    sf::Text title("Just a Chess Game", font_, 54);
+    sf::Text title("Crazyhouse", font_, 54);
     title.setStyle(sf::Text::Bold);
     title.setFillColor(sf::Color::White);
     centerText(title, windowWidth_ / 2.f, 170.f);
@@ -192,7 +127,7 @@ void Game::renderMenu() {
     centerText(subtitle, windowWidth_ / 2.f, 235.f);
     window_.draw(subtitle);
 
-    const char* labels[] = { "Play vs Stockfish", "Watch AI self-play" };
+    const char* labels[] = { "vs Random Engine", "hot-seat (human vs human)" };
     for (int i = 0; i < 2; ++i) {
         bool selected = (i == menuSelection_);
         sf::Text item(labels[i], font_, 30);
@@ -222,15 +157,16 @@ void Game::renderMenu() {
 
 void Game::startGame(GameMode mode) {
     mode_ = mode;
-    engine_ = (mode_ == GameMode::HumanVsEngine) ? humanModeEngine_.get() : selfPlayEngine_.get();
     board_.resetToStartingPosition();
+    board_.setCrazyhouse(true);
     currentSide_ = Color::White;
     playerSide_ = Color::White;
     state_ = GameState::Playing;
     selectedSquare_ = Square{-1, -1};
     hoverSquare_ = Square{-1, -1};
+    selectedDrop_ = PieceType::None;
     engineThinking_ = false;
-    selfPlayTimer_ = selfPlayDelay_;
+    engine_ = (mode_ == GameMode::HumanVsRandom) ? randomEngine_.get() : nullptr;
     legalMoves_ = MoveValidator::generateLegalMoves(board_, currentSide_);
     appState_ = AppState::Playing;
 }
@@ -254,20 +190,35 @@ void Game::processEvents() {
             }
         }
 
-        // Board input below only applies on the human player's turn.
         if (state_ != GameState::Playing) continue;
-        if (mode_ != GameMode::HumanVsEngine) continue;
-        if (currentSide_ != playerSide_) continue;
-
-        if (event.type == sf::Event::MouseButtonPressed) {
-            if (event.mouseButton.button == sf::Mouse::Left) {
-                Square sq = renderer_.pixelToSquare(event.mouseButton.x, event.mouseButton.y);
-                trySelectSquare(sq);
-            }
-        }
+        bool humanTurn = (mode_ == GameMode::HumanVsHuman) || (currentSide_ == playerSide_);
+        if (!humanTurn) continue;
 
         if (event.type == sf::Event::MouseMoved) {
             hoverSquare_ = renderer_.pixelToSquare(event.mouseMove.x, event.mouseMove.y);
+        }
+
+        if (event.type == sf::Event::MouseButtonPressed && event.mouseButton.button == sf::Mouse::Left) {
+            int x = event.mouseButton.x;
+            int y = event.mouseButton.y;
+
+            // Pocket click: select a piece to drop.
+            Color pocketColor = Color::White;
+            PieceType pt = renderer_.pixelToPocketPiece(x, y, pocketColor);
+            if (pt != PieceType::None) {
+                if (pocketColor == currentSide_ && board_.piecesInHand(pocketColor, pt) > 0) {
+                    selectedDrop_ = (selectedDrop_ == pt) ? PieceType::None : pt;
+                    selectedSquare_ = Square{-1, -1};
+                }
+                continue;
+            }
+
+            Square sq = renderer_.pixelToSquare(x, y);
+            if (selectedDrop_ != PieceType::None) {
+                tryDrop(sq);
+            } else {
+                trySelectSquare(sq);
+            }
         }
     }
 }
@@ -287,16 +238,18 @@ void Game::trySelectSquare(Square sq) {
                 return;
             }
         }
-        if (!p.isEmpty() && p.color == playerSide_) {
+        if (!p.isEmpty() && p.color == currentSide_) {
             selectedSquare_ = sq;
         } else {
             selectedSquare_ = Square{-1, -1};
         }
+        selectedDrop_ = PieceType::None;
         return;
     }
 
-    if (!p.isEmpty() && p.color == playerSide_) {
+    if (!p.isEmpty() && p.color == currentSide_) {
         selectedSquare_ = sq;
+        selectedDrop_ = PieceType::None;
     }
 }
 
@@ -312,10 +265,11 @@ void Game::tryMove(Square to) {
     }
     if (!found) return;
 
-    applyMove(board_, chosen, playerSide_);
+    applyMove(board_, chosen, currentSide_);
 
     currentSide_ = (currentSide_ == Color::White) ? Color::Black : Color::White;
     selectedSquare_ = Square{-1, -1};
+    selectedDrop_ = PieceType::None;
 
     checkGameEnd();
     if (state_ == GameState::Playing) {
@@ -323,14 +277,36 @@ void Game::tryMove(Square to) {
     }
 }
 
+void Game::tryDrop(Square to) {
+    if (selectedDrop_ == PieceType::None || !to.valid()) return;
+
+    for (const auto& mv : legalMoves_) {
+        if (mv.isDrop() && mv.dropped == selectedDrop_ && mv.to == to) {
+            applyMove(board_, mv, currentSide_);
+
+            currentSide_ = (currentSide_ == Color::White) ? Color::Black : Color::White;
+            selectedDrop_ = PieceType::None;
+            selectedSquare_ = Square{-1, -1};
+
+            checkGameEnd();
+            if (state_ == GameState::Playing) {
+                legalMoves_ = MoveValidator::generateLegalMoves(board_, currentSide_);
+            }
+            return;
+        }
+    }
+    // Not a legal drop; deselect.
+    selectedDrop_ = PieceType::None;
+}
+
 void Game::makeEngineMove() {
     Move bestMove;
-    bool ok = engine_->findBestMove(board_, engineDepth_, bestMove);
+    bool ok = engine_->findBestMove(board_, 0, bestMove);
     if (!ok) {
         bestMove = randomLegalMove(board_, currentSide_);
     }
 
-    if (bestMove.from.valid() && bestMove.to.valid()) {
+    if (bestMove.to.valid() && (bestMove.isDrop() || bestMove.from.valid())) {
         applyMove(board_, bestMove, currentSide_);
     }
 
@@ -357,19 +333,10 @@ void Game::checkGameEnd() {
 void Game::update() {
     if (state_ != GameState::Playing) return;
 
-    bool humanTurn = (mode_ == GameMode::HumanVsEngine) && (currentSide_ == playerSide_);
-    if (!humanTurn && !engineThinking_) {
-        if (mode_ == GameMode::SelfPlay) {
-            selfPlayTimer_ -= 1.f / 60.f;
-            if (selfPlayTimer_ <= 0.f) {
-                selfPlayTimer_ = selfPlayDelay_;
-                engineThinking_ = true;
-                makeEngineMove();
-            }
-        } else {
-            engineThinking_ = true;
-            makeEngineMove();
-        }
+    bool humanTurn = (mode_ == GameMode::HumanVsHuman) || (currentSide_ == playerSide_);
+    if (!humanTurn && !engineThinking_ && engine_) {
+        engineThinking_ = true;
+        makeEngineMove();
     }
 
     if (showStatus_) {
@@ -380,7 +347,7 @@ void Game::update() {
 
 void Game::render() {
     window_.clear(renderer_.bgColor());
-    renderer_.render(window_, board_, legalMoves_, selectedSquare_, hoverSquare_);
+    renderer_.render(window_, board_, legalMoves_, selectedSquare_, hoverSquare_, selectedDrop_);
 
     if (state_ != GameState::Playing || showStatus_) {
         std::string msg;

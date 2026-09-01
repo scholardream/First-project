@@ -24,6 +24,7 @@ private:
     static void addQueenMoves(std::vector<Move>& moves, const Board& board, Square from);
     static void addKingMoves(std::vector<Move>& moves, const Board& board, Square from);
     static void addCastlingMoves(std::vector<Move>& moves, const Board& board, Square from, Color side);
+    static void addDropMoves(std::vector<Move>& moves, const Board& board, Color side);
 };
 
 } // namespace Chess

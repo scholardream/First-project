@@ -196,8 +196,10 @@ Square Board::kingSquare(Color c) const {
 }
 
 bool Board::isSquareAttacked(Square sq, Color by) const {
-    // Check pawn attacks
-    int pawnDir = (by == Color::White) ? -1 : 1;
+    // Check pawn attacks. A pawn of `by` attacks `sq` from one row "behind"
+    // its own forward direction: white pawns attack upward, so a white pawn on
+    // (sq.row + 1) attacks sq; black pawns on (sq.row - 1) attack sq.
+    int pawnDir = (by == Color::White) ? 1 : -1;
     for (int dc : {-1, 1}) {
         int r = sq.row + pawnDir;
         int c = sq.col + dc;
@@ -283,7 +285,44 @@ void Board::revokeQueenside(Color c) {
     else blackQueenside_ = false;
 }
 
+int Board::piecesInHand(Color c, PieceType t) const {
+    int type = static_cast<int>(t);
+    if (type < static_cast<int>(PieceType::Pawn) || type > static_cast<int>(PieceType::Queen)) return 0;
+    int idx = (c == Color::White ? 0 : 5) + (type - 1);
+    return pockets_[idx];
+}
+
+void Board::setPiecesInHand(Color c, PieceType t, int count) {
+    int type = static_cast<int>(t);
+    if (type < static_cast<int>(PieceType::Pawn) || type > static_cast<int>(PieceType::Queen)) return;
+    int idx = (c == Color::White ? 0 : 5) + (type - 1);
+    pockets_[idx] = count;
+}
+
+void Board::addToHand(Color c, PieceType t) {
+    int type = static_cast<int>(t);
+    if (type < static_cast<int>(PieceType::Pawn) || type > static_cast<int>(PieceType::Queen)) return;
+    int idx = (c == Color::White ? 0 : 5) + (type - 1);
+    ++pockets_[idx];
+}
+
+void Board::removeFromHand(Color c, PieceType t) {
+    int type = static_cast<int>(t);
+    if (type < static_cast<int>(PieceType::Pawn) || type > static_cast<int>(PieceType::Queen)) return;
+    int idx = (c == Color::White ? 0 : 5) + (type - 1);
+    if (pockets_[idx] > 0) --pockets_[idx];
+}
+
 void applyMove(Board& board, const Move& move, Color side) {
+    // Crazyhouse drop: place a piece from the pocket onto an empty square.
+    if (move.isDrop()) {
+        board.removeFromHand(side, move.dropped);
+        board.setPiece(move.to, Piece{move.dropped, side});
+        board.setEnPassantTarget(Square{-1, -1});
+        board.flipSide();
+        return;
+    }
+
     Piece moving = board.pieceAt(move.from);
     Piece captured = board.pieceAt(move.to);
     board.makeMove(move);
@@ -297,6 +336,9 @@ void applyMove(Board& board, const Move& move, Color side) {
     if (moving.type == PieceType::Pawn && move.to == board.enPassantTarget()) {
         int epRow = (side == Color::White) ? move.to.row + 1 : move.to.row - 1;
         board.setPiece(Square{epRow, move.to.col}, Piece{});
+        if (board.isCrazyhouse()) {
+            board.addToHand(side, PieceType::Pawn);
+        }
     }
 
     // Castling rook move.
@@ -329,6 +371,11 @@ void applyMove(Board& board, const Move& move, Color side) {
                 else if (move.to.col == 7) board.revokeKingside(captured.color);
             }
         }
+    }
+
+    // Crazyhouse: a captured piece changes color and enters the capturer's pocket.
+    if (board.isCrazyhouse() && !captured.isEmpty()) {
+        board.addToHand(side, captured.type);
     }
 
     // En passant target.

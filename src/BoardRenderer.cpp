@@ -1,4 +1,5 @@
 #include "BoardRenderer.hpp"
+#include <cmath>
 #include <iostream>
 
 namespace Chess {
@@ -34,7 +35,7 @@ bool BoardRenderer::loadResources() {
 
 void BoardRenderer::render(sf::RenderTarget& target, const Board& board,
                            const std::vector<Move>& legalMoves,
-                           Square selected, Square hover) {
+                           Square selected, Square hover, PieceType selectedDrop) {
     // Background
     target.clear(bgColor_);
 
@@ -88,6 +89,12 @@ void BoardRenderer::render(sf::RenderTarget& target, const Board& board,
     }
 
     drawLabels(target);
+
+    // Crazyhouse pocket bar (black on the left, white on the right).
+    if (board.isCrazyhouse()) {
+        drawPocket(target, board, Color::Black, selectedDrop);
+        drawPocket(target, board, Color::White, selectedDrop);
+    }
 }
 
 Square BoardRenderer::pixelToSquare(int x, int y) const {
@@ -97,10 +104,34 @@ Square BoardRenderer::pixelToSquare(int x, int y) const {
     return Square{row, col};
 }
 
+PieceType BoardRenderer::pixelToPocketPiece(int x, int y, Color& outColor) const {
+    float py = pocketBarY();
+    if (y < py || y > py + pocketHeight_) return PieceType::None;
+
+    const PieceType order[5] = {PieceType::Pawn, PieceType::Knight, PieceType::Bishop,
+                                PieceType::Rook, PieceType::Queen};
+    for (Color side : {Color::Black, Color::White}) {
+        for (int i = 0; i < 5; ++i) {
+            float cx = pocketSlotX(side, i);
+            if (std::abs(static_cast<float>(x) - cx) <= 22.0f) {
+                outColor = side;
+                return order[i];
+            }
+        }
+    }
+    return PieceType::None;
+}
+
 sf::FloatRect BoardRenderer::squareToRect(Square sq) const {
     float x = static_cast<float>(margin_ + sq.col * squareSize_);
     float y = static_cast<float>(margin_ + sq.row * squareSize_);
     return sf::FloatRect(x, y, static_cast<float>(squareSize_), static_cast<float>(squareSize_));
+}
+
+float BoardRenderer::pocketSlotX(Color side, int slot) const {
+    float base = (side == Color::Black) ? static_cast<float>(margin_)
+                                        : (boardSize_ + 2 * margin_) / 2.0f;
+    return base + 24.0f + slot * 44.0f;
 }
 
 void BoardRenderer::drawSquare(sf::RenderTarget& target, Square sq, sf::Color color) {
@@ -114,57 +145,87 @@ void BoardRenderer::drawSquare(sf::RenderTarget& target, Square sq, sf::Color co
 }
 
 void BoardRenderer::drawPiece(sf::RenderTarget& target, Piece piece, Square sq) {
-    if (!fontLoaded_) {
-        // Fallback: draw a colored circle with letter
-        float x = static_cast<float>(margin_ + sq.col * squareSize_);
-        float y = static_cast<float>(margin_ + sq.row * squareSize_);
-        float sz = static_cast<float>(squareSize_);
+    float cx = static_cast<float>(margin_ + sq.col * squareSize_ + squareSize_ / 2);
+    float cy = static_cast<float>(margin_ + sq.row * squareSize_ + squareSize_ / 2);
+    drawPieceGlyph(target, piece.type, piece.color, cx, cy, squareSize_ * 0.75f);
+}
 
-        sf::CircleShape circle(sz * 0.4f);
-        circle.setPosition(x + sz * 0.1f, y + sz * 0.1f);
-        circle.setFillColor(piece.color == Color::White ? sf::Color::White : sf::Color(0x22, 0x22, 0x22));
+void BoardRenderer::drawPieceGlyph(sf::RenderTarget& target, PieceType type, Color color,
+                                   float cx, float cy, float size) {
+    if (!fontLoaded_) {
+        // Fallback: colored circle.
+        sf::CircleShape circle(size * 0.4f);
+        circle.setOrigin(size * 0.4f, size * 0.4f);
+        circle.setPosition(cx, cy);
+        circle.setFillColor(color == Color::White ? sf::Color::White : sf::Color(0x22, 0x22, 0x22));
         circle.setOutlineColor(sf::Color(0x88, 0x88, 0x88));
         circle.setOutlineThickness(2.f);
         target.draw(circle);
         return;
     }
 
-    // Unicode chess symbols, indexed by PieceType (Pawn=1 .. King=6).
-    // We always draw the FILLED ("black") glyphs so every piece renders as a
-    // solid silhouette; white vs black is conveyed purely by fill + outline.
-    // Order: Pawn, Knight, Bishop, Rook, Queen, King.
+    // Filled glyphs (solid silhouettes), indexed by PieceType (Pawn=1..King=6).
     static const wchar_t pieceGlyphs[] = {0, L'\x265F', L'\x265E', L'\x265D', L'\x265C', L'\x265B', L'\x265A'};
 
-    int idx = static_cast<int>(piece.type);
+    int idx = static_cast<int>(type);
     if (idx < 1 || idx > 6) return;
-
-    wchar_t ch = pieceGlyphs[idx];
-    bool isWhite = (piece.color == Color::White);
+    bool isWhite = (color == Color::White);
 
     sf::Text text;
     text.setFont(font_);
-    text.setString(std::wstring(1, ch));
-    text.setCharacterSize(static_cast<unsigned>(squareSize_ * 0.75f));
+    text.setString(std::wstring(1, pieceGlyphs[idx]));
+    text.setCharacterSize(static_cast<unsigned>(size));
     if (isWhite) {
-        // White pieces: white fill with a dark outline so they read clearly on light squares.
         text.setFillColor(sf::Color(0xFF, 0xFF, 0xFF));
         text.setOutlineColor(sf::Color(0x40, 0x40, 0x40));
-        text.setOutlineThickness(squareSize_ * 0.035f);
+        text.setOutlineThickness(size * 0.035f);
     } else {
-        // Black pieces: near-black fill with a subtle light outline for contrast on dark squares.
         text.setFillColor(sf::Color(0x1A, 0x1A, 0x1A));
         text.setOutlineColor(sf::Color(0x8C, 0x8C, 0x8C));
-        text.setOutlineThickness(squareSize_ * 0.02f);
+        text.setOutlineThickness(size * 0.02f);
     }
 
-    // Center the text in the square
     sf::FloatRect bounds = text.getLocalBounds();
-    float x = static_cast<float>(margin_ + sq.col * squareSize_ + squareSize_ / 2);
-    float y = static_cast<float>(margin_ + sq.row * squareSize_ + squareSize_ / 2);
     text.setOrigin(bounds.left + bounds.width / 2.f, bounds.top + bounds.height / 2.f);
-    text.setPosition(x, y);
-
+    text.setPosition(cx, cy);
     target.draw(text);
+}
+
+void BoardRenderer::drawPocket(sf::RenderTarget& target, const Board& board, Color side,
+                               PieceType selectedDrop) {
+    const PieceType order[5] = {PieceType::Pawn, PieceType::Knight, PieceType::Bishop,
+                                PieceType::Rook, PieceType::Queen};
+    float cy = pocketBarY() + pocketHeight_ / 2.0f;
+
+    for (int i = 0; i < 5; ++i) {
+        int count = board.piecesInHand(side, order[i]);
+        if (count <= 0) continue;
+
+        float cx = pocketSlotX(side, i);
+        float size = pocketHeight_ * 0.6f;
+        drawPieceGlyph(target, order[i], side, cx, cy, size);
+
+        if (count > 1) {
+            sf::Text n(std::to_string(count), font_, static_cast<unsigned>(size * 0.35f));
+            n.setFillColor(sf::Color::White);
+            n.setOutlineColor(sf::Color(0, 0, 0, 180));
+            n.setOutlineThickness(1.5f);
+            sf::FloatRect b = n.getLocalBounds();
+            n.setOrigin(b.left + b.width / 2.0f, b.top + b.height / 2.0f);
+            n.setPosition(cx + size * 0.35f, cy - size * 0.35f);
+            target.draw(n);
+        }
+
+        if (selectedDrop == order[i]) {
+            sf::CircleShape ring(size * 0.55f);
+            ring.setOrigin(size * 0.55f, size * 0.55f);
+            ring.setPosition(cx, cy);
+            ring.setFillColor(sf::Color::Transparent);
+            ring.setOutlineColor(sf::Color(0xFF, 0xD7, 0x00));
+            ring.setOutlineThickness(2.5f);
+            target.draw(ring);
+        }
+    }
 }
 
 void BoardRenderer::drawLabels(sf::RenderTarget& target) {
